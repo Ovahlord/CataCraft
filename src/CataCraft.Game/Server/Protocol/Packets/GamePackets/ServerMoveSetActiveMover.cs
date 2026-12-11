@@ -16,10 +16,8 @@ public ref struct ServerMoveSetActiveMover : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteBit(MoverGUID[5]);
         writer.WriteBit(MoverGUID[7]);
         writer.WriteBit(MoverGUID[3]);
@@ -37,8 +35,5 @@ public ref struct ServerMoveSetActiveMover : IServerPacket
         writer.WriteByteSeq(MoverGUID[7]);
         writer.WriteByteSeq(MoverGUID[1]);
         writer.WriteByteSeq(MoverGUID[4]);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

@@ -180,9 +180,10 @@ public abstract class WowSession
 
     public void EnqueuePacket<TPacket>(ref TPacket packet, bool closeAfterSend = false) where TPacket : struct, IServerPacket, allows ref struct
     {
-        packet.Serialize(out byte[] buffer, out int payloadLength);
+        ServerPacketWriter writer = new();
+        packet.Write(ref writer);
 
-        _packetQueue.Writer.TryWrite(new ServerPacketData(buffer, payloadLength, packet.Opcode));
+        _packetQueue.Writer.TryWrite(new ServerPacketData(writer.Buffer, writer.WrittenBytes, packet.Opcode));
 
         // Mark the session to be closed after sending the next batch of packets
         if (closeAfterSend)

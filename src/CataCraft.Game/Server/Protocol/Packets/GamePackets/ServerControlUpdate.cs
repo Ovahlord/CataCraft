@@ -18,14 +18,9 @@ public ref struct ServerControlUpdate : IServerPacket
     }
 
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WritePackGUID(Guid);
         writer.WriteBool(On);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

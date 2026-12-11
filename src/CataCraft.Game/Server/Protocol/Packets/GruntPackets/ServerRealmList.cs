@@ -18,10 +18,8 @@ public struct ServerRealmList : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         Span<byte> packetSize = writer.GetSpan(sizeof(ushort));
         writer.WriteUInt32(0); // padding
         writer.WriteUInt16((byte)Realms.Count);
@@ -51,8 +49,5 @@ public struct ServerRealmList : IServerPacket
         writer.WriteUInt16(0);
 
         BinaryPrimitives.WriteUInt16LittleEndian(packetSize, (ushort)(writer.WrittenBytes - packetSize.Length));
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

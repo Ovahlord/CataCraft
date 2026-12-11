@@ -23,19 +23,11 @@ public ref struct ServerTutorialFlags : IServerPacket
         TutorialData = tutorialData;
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         foreach (uint tutorialData in TutorialData)
         {
             writer.WriteUInt32(tutorialData);
-
-            buffer = writer.Buffer;
-            payloadLength = writer.WrittenBytes;
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

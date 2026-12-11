@@ -16,14 +16,9 @@ public ref struct ServerUpdateAccountDataComplete : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteUInt32((uint)DataType);
         writer.WriteUInt32(Result);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

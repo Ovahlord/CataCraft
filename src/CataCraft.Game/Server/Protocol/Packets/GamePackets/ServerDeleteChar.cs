@@ -20,13 +20,8 @@ public ref struct ServerDeleteChar : IServerPacket
         Code = code;
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteUInt8((byte)Code);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

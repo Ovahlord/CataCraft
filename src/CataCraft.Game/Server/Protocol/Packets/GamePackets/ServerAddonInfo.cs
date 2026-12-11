@@ -17,10 +17,8 @@ public ref struct ServerAddonInfo : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         // The amount of addons provided is sent in CMSG_AUTH_SESSION
         foreach (AddonInfo addon in Addons)
         {
@@ -50,8 +48,5 @@ public ref struct ServerAddonInfo : IServerPacket
             writer.WriteTime(bannedAddon.LastModified);
             writer.WriteInt32(bannedAddon.Flags);
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

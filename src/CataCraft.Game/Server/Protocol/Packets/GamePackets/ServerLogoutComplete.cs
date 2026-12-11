@@ -9,9 +9,7 @@ public struct ServerLogoutComplete : IServerPacket
 {
     public int Opcode => (int)GameServerOpcodes.SMSG_LOGOUT_COMPLETE;
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        buffer = [];
-        payloadLength = 0;
     }
 }

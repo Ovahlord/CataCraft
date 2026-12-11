@@ -19,15 +19,10 @@ public ref struct ServerLoginSetTimeSpeed : IServerPacket
         GameTime = new WowTime(DateTimeOffset.Now).PackedTime;
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteUInt32(GameTime);
         writer.WriteFloat(NewSpeed);
         writer.WriteUInt32(GameTimeHolidayOffset);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

@@ -16,10 +16,8 @@ public ref struct ServerLoadCUFProfiles : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteBits(Profiles.Count, 20);
 
         foreach (CUFProfile profile in Profiles)
@@ -68,8 +66,5 @@ public ref struct ServerLoadCUFProfiles : IServerPacket
             writer.WriteUInt8(0); // unk
             writer.WriteString(profile.Name);
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

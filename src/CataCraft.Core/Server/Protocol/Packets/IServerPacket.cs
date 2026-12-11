@@ -5,5 +5,5 @@ namespace CataCraft.Core.Server.Protocol.Packets;
 public interface IServerPacket
 {
     public int Opcode { get; }
-    public void Serialize(out byte[] buffer, out int payloadLength);
+    public void Write(ref ServerPacketWriter writer);
 }

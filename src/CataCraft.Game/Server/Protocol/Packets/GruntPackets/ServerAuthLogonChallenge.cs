@@ -7,8 +7,7 @@ namespace CataCraft.Game.Server.Protocol.Packets.GruntPackets;
 
 public ref struct ServerAuthLogonChallenge : IServerPacket
 {
-    private static readonly byte[] s_versionChallenge =
-        [0xBA, 0xA3, 0x1E, 0x99, 0xA0, 0x0B, 0x21, 0x57, 0xFC, 0x37, 0x3F, 0xB3, 0x69, 0xCD, 0xD2, 0xF1];
+    private static readonly byte[] s_versionChallenge = [0xBA, 0xA3, 0x1E, 0x99, 0xA0, 0x0B, 0x21, 0x57, 0xFC, 0x37, 0x3F, 0xB3, 0x69, 0xCD, 0xD2, 0xF1];
 
     public struct PinData
     {
@@ -54,10 +53,8 @@ public ref struct ServerAuthLogonChallenge : IServerPacket
         Error = result;
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteUInt8(ProtocolVersion);
         writer.WriteUInt8((byte)Error);
 
@@ -90,8 +87,5 @@ public ref struct ServerAuthLogonChallenge : IServerPacket
             if (SecurityFlag.HasFlag(SecurityFlags.Authenticator))
                 writer.WriteBool(Authenticator.Required);
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

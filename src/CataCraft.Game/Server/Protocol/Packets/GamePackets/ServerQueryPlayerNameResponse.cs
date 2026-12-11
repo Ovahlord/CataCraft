@@ -19,10 +19,8 @@ public ref struct ServerQueryPlayerNameResponse : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WritePackGUID(Player);
         writer.WriteUInt8(Result);
 
@@ -40,8 +38,5 @@ public ref struct ServerQueryPlayerNameResponse : IServerPacket
             //    for (uint8 i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
             //        data << lookupData.DeclinedNames->name[i];
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

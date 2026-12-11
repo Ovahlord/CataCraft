@@ -24,9 +24,8 @@ public ref struct ServerAuthLogonProof : IServerPacket
         Error = result;
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
 
         writer.WriteUInt8((byte)Error);
         if (Error != AuthResult.WowSuccess)
@@ -40,8 +39,5 @@ public ref struct ServerAuthLogonProof : IServerPacket
             writer.WriteUInt32(HardwareSurveyId);
             writer.WriteUInt16(Unknown);
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

@@ -23,10 +23,8 @@ public ref struct ServerFeatureSystemStatus : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteUInt8(ComplaintStatus);
         writer.WriteUInt32(ScrollOfResurrectionRequestsRemaining);
         writer.WriteUInt32(ScrollOfResurrectionMaxRequestsPerDay);
@@ -39,8 +37,5 @@ public ref struct ServerFeatureSystemStatus : IServerPacket
         writer.WriteBit(false);
         writer.WriteBit(VoiceEnabled);
         writer.FlushBits();
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

@@ -61,10 +61,8 @@ public ref struct ServerUpdateObject : IServerPacket
         _outOfRangeObjectGuids.Add(objectOutOfRange.Guid);
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteUInt16(MapRecId);
         writer.WriteInt32(_objectsToCreate.Count + _objectsToUpdate.Count + _outOfRangeObjectGuids.Count);
 
@@ -93,9 +91,6 @@ public ref struct ServerUpdateObject : IServerPacket
             writer.WritePackGUID(objectToUpdate.Object.Guid);
             WriteUpdateFields(ref writer, objectToUpdate.Object, objectToUpdate.VisibilityFlags);
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 
     private void WriteCreateObjectBlock(ref ServerPacketWriter writer, WowObject wowObject, CreateObjectBits createObjectBits)

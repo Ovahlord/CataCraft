@@ -18,10 +18,8 @@ public ref struct ServerEnumCharactersResult : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteBits((ulong)FactionChangeRestrictions.Count, 23);
         writer.WriteBit(Success);
         writer.WriteBits((ulong)Characters.Count, 17);
@@ -113,8 +111,5 @@ public ref struct ServerEnumCharactersResult : IServerPacket
             writer.WriteInt32(factionChangeRule.Mask);
             writer.WriteUInt8(factionChangeRule.RaceID);
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

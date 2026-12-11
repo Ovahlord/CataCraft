@@ -23,10 +23,8 @@ public ref struct ServerAuthResponse : IServerPacket
         Result = result;
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteBit(WaitInfo != null);
 
         if (WaitInfo != null)
@@ -49,9 +47,6 @@ public ref struct ServerAuthResponse : IServerPacket
 
         if (WaitInfo != null)
             writer.WriteUInt32(WaitInfo.WaitCount);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }
 

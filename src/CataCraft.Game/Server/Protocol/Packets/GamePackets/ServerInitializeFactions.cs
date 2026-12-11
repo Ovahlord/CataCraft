@@ -18,10 +18,8 @@ public ref struct ServerInitializeFactions : IServerPacket
         FactionFlags = new FactionFlags[256];
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteInt32(FactionStandings.Length);
 
         for (int i = 0; i < FactionStandings.Length; ++i)
@@ -29,8 +27,5 @@ public ref struct ServerInitializeFactions : IServerPacket
             writer.WriteUInt8((byte)FactionFlags[i]);
             writer.WriteInt32((int)FactionStandings[i]);
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

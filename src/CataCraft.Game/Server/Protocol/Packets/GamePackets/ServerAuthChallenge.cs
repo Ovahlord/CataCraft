@@ -17,10 +17,8 @@ public ref struct ServerAuthChallenge : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         foreach (uint dosChallenge in DosChallenge)
         {
             writer.WriteUInt32(dosChallenge);
@@ -28,8 +26,5 @@ public ref struct ServerAuthChallenge : IServerPacket
 
         writer.WriteUInt32(Challenge);
         writer.WriteUInt8(DosZeroBits);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

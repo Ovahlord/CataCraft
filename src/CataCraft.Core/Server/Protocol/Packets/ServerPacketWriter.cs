@@ -4,29 +4,26 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 
-namespace CataCraft.Game.Server.Protocol.Packets;
+namespace CataCraft.Core.Server.Protocol.Packets;
 
 public ref struct ServerPacketWriter
 {
     private static readonly ArrayPool<byte> s_bufferPool = ArrayPool<byte>.Shared;
     private const int InitialBufferSize = 1024;
 
-    private byte[] _buffer;
-    private int _writtenBytes;
+    public byte[] Buffer { get; private set; } = s_bufferPool.Rent(InitialBufferSize);
+    public int WrittenBytes { get; private set; }
+
     private byte _bitPosition = 8;
     private byte _currentBitValue = 0;
 
-    public byte[] Buffer => _buffer;
-    public int WrittenBytes => _writtenBytes;
-
     public ServerPacketWriter()
     {
-        _buffer = s_bufferPool.Rent(InitialBufferSize);
     }
 
     public void ReturnBuffer()
     {
-        s_bufferPool.Return(_buffer);
+        s_bufferPool.Return(Buffer);
     }
 
     public void WriteUInt8(byte value)
@@ -242,20 +239,20 @@ public ref struct ServerPacketWriter
 
     public Span<byte> GetSpan(int size)
     {
-        if (_buffer == null)
-            throw new NullReferenceException(nameof(_buffer));
+        if (Buffer == null)
+            throw new NullReferenceException(nameof(Buffer));
 
         // The buffer is too small to fit the requested span. Double its size and copy the memory
-        if (_buffer.Length < _writtenBytes + size)
+        if (Buffer.Length < WrittenBytes + size)
         {
-            byte[] newBuffer = s_bufferPool.Rent(_buffer.Length * 2);
-            _buffer.AsSpan(0, _writtenBytes).CopyTo(newBuffer);
-            s_bufferPool.Return(_buffer);
-            _buffer = newBuffer;
+            byte[] newBuffer = s_bufferPool.Rent(Buffer.Length * 2);
+            Buffer.AsSpan(0, WrittenBytes).CopyTo(newBuffer);
+            s_bufferPool.Return(Buffer);
+            Buffer = newBuffer;
         }
 
-        Span<byte> span = _buffer.AsSpan(_writtenBytes, size);
-        _writtenBytes += size;
+        Span<byte> span = Buffer.AsSpan(WrittenBytes, size);
+        WrittenBytes += size;
         return span;
     }
 }

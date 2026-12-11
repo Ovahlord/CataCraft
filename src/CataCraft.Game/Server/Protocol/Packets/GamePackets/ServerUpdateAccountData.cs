@@ -18,10 +18,8 @@ public ref struct ServerUpdateAccountData : IServerPacket
     {
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteUInt32((uint)DataType);
         writer.WriteTime(Time);
 
@@ -35,8 +33,5 @@ public ref struct ServerUpdateAccountData : IServerPacket
             if (Data.Length > 0)
                 writer.WriteBytes(ZLib.DeflateData(Data));
         }
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

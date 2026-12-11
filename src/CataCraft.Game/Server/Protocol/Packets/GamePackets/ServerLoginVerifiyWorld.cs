@@ -25,17 +25,12 @@ public ref struct ServerLoginVerifiyWorld : IServerPacket
         MapID = mapId;
     }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
-        ServerPacketWriter writer = new();
-
         writer.WriteFloat(Position.X);
         writer.WriteFloat(Position.Y);
         writer.WriteFloat(Position.Z);
         writer.WriteFloat(Facing);
         writer.WriteInt32(MapID);
-
-        buffer = writer.Buffer;
-        payloadLength = writer.WrittenBytes;
     }
 }

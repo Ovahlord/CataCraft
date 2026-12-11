@@ -110,7 +110,7 @@ public ref struct ServerConnectTo : IServerPacket
     public ConnectToPayload Payload { get; set; }
     public ConnectToConnectionType Con { get; set; }
 
-    public void Serialize(out byte[] buffer, out int payloadLength)
+    public void Write(ref ServerPacketWriter writer)
     {
         byte[] address = new byte[16];
         byte[] addressBytes = Payload.Where.Address.GetAddressBytes();
@@ -396,21 +396,17 @@ public ref struct ServerConnectTo : IServerPacket
         payloadWriter.WriteUInt8(s_piDigits[84]);
 
         // For the actual packet data, we use a new writer
-        ServerPacketWriter encryptedPayloadWriter = new();
-        encryptedPayloadWriter.WriteUInt64(Key);
-        encryptedPayloadWriter.WriteUInt32(Serial);
+        writer.WriteUInt64(Key);
+        writer.WriteUInt32(Serial);
 
         // Encrypt the payload
-        Span<byte> encryptedPayload = encryptedPayloadWriter.GetSpan(256);
+        Span<byte> encryptedPayload = writer.GetSpan(256);
         EncryptWithCRT(payloadWriter.Buffer.AsSpan().Slice(0, payloadWriter.WrittenBytes), encryptedPayload);
 
-        encryptedPayloadWriter.WriteUInt8((byte)Con);
+        writer.WriteUInt8((byte)Con);
 
         // After we have encrypted the original payload, we can return the buffer of its payload writer
         payloadWriter.ReturnBuffer();
-
-        payloadLength = encryptedPayloadWriter.WrittenBytes;
-        buffer = encryptedPayloadWriter.Buffer;
     }
 
     private void EncryptWithCRT(ReadOnlySpan<byte> sourcePayload, Span<byte> destinationPayload)
