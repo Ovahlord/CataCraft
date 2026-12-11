@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Net;
 using CataCraft.Core.Cryptography;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Enums;
 using CataCraft.Game.Server.Networking;
 using CataCraft.Game.Server.Protocol.Packets.GruntPackets.SubStructures;

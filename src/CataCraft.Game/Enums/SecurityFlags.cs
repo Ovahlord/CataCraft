@@ -2,6 +2,9 @@
 
 namespace CataCraft.Game.Enums;
 
+/// <summary>
+/// Used during authentication to tell the client which multi-factor authentication method is being used
+/// </summary>
 [Flags]
 public enum SecurityFlags : byte
 {

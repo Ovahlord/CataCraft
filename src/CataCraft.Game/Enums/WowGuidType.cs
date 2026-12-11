@@ -2,6 +2,9 @@
 
 namespace CataCraft.Game.Enums;
 
+/// <summary>
+/// The High part of the WowGuid which determines which kind of Guid the WowGuid is
+/// </summary>
 public enum WowGuidType : uint
 {
     Item          = 0x400,

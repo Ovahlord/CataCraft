@@ -1,6 +1,7 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
 using System.Buffers;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Entities.Object;
 using CataCraft.Game.Enums;
 using CataCraft.Game.Server.Networking;

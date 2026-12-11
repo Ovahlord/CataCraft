@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using CataCraft.Core.Configuration;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Core.Utils;
 using CataCraft.Game.Enums;
 using CataCraft.Game.Server.Networking;

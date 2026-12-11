@@ -2,8 +2,11 @@
 
 namespace CataCraft.Game.Enums;
 
+/// <summary>
+/// The sex of a unit
+/// </summary>
 public enum UnitSex : byte
 {
-    Male,
-    Female
+    Male = 0,
+    Female  = 1
 }

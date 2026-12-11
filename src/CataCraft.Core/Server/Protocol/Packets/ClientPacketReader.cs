@@ -2,9 +2,8 @@
 
 using System.Buffers;
 using System.Text;
-using CataCraft.Game.Entities.Object;
 
-namespace CataCraft.Game.Server.Protocol.Packets;
+namespace CataCraft.Core.Server.Protocol.Packets;
 
 public ref struct ClientPacketReader
 {
@@ -167,11 +166,4 @@ public ref struct ClientPacketReader
 
         return tempBytes;
     }
-
-    public void ReadByteSeq(ref WowGuid b, byte index)
-    {
-        if (b[index] != 0)
-            b[index] ^= ReadUInt8();
-    }
-
 }

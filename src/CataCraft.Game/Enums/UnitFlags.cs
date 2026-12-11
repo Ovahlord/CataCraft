@@ -2,6 +2,9 @@
 
 namespace CataCraft.Game.Enums;
 
+/// <summary>
+/// The unit field flags which are stored in UNIT_FIELD_FLAGS and control the behavior of the unit
+/// </summary>
 [Flags]
 public enum UnitFlags : uint
 {

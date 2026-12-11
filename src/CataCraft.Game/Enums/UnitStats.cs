@@ -2,6 +2,9 @@
 
 namespace CataCraft.Game.Enums;
 
+/// <summary>
+/// The primary stats that all Units have
+/// </summary>
 public enum UnitStats : byte
 {
     Strength = 0,

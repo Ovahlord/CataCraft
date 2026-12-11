@@ -2,6 +2,7 @@
 
 using System.Buffers;
 using CataCraft.Core.Cryptography;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Login;
 using CataCraft.Database.Login.Entities;
 using CataCraft.Game.Enums;

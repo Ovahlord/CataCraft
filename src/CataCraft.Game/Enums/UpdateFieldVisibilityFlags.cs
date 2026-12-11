@@ -2,6 +2,9 @@
 
 namespace CataCraft.Game.Enums;
 
+/// <summary>
+/// Determines which update fields are visible to a player based on circumstances
+/// </summary>
 [Flags]
 public enum UpdateFieldVisibilityFlags
 {

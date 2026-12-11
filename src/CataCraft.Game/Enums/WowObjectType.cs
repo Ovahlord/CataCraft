@@ -2,6 +2,9 @@
 
 namespace CataCraft.Game.Enums;
 
+/// <summary>
+/// The type of entity which will be instantiated clientside when sent in SMSG_UPDATE_OBJECT
+/// </summary>
 public enum WowObjectType
 {
     Object        = 0,
