@@ -1,19 +1,26 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Server.Networking;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientTutorialClear
+public class ClientTutorialClear : IClientPacket<ClientTutorialClear>
 {
-    public ClientTutorialClear(ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
     }
 
-    public static ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public ValueTask HandlePacket(WowSession session)
     {
-        Array.Fill(session.TutorialBits, 0xFFFFFFFF);
+        if (session is not GameSession gameSession)
+        {
+            session.Close();
+            return ValueTask.CompletedTask;
+        }
+
+        Array.Fill(gameSession.TutorialBits, 0xFFFFFFFF);
         return ValueTask.CompletedTask;
     }
 }

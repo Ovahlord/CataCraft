@@ -1,34 +1,38 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Server.Networking;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientTutorialFlag
+public class ClientTutorialFlag : IClientPacket<ClientTutorialFlag>
 {
     public uint TutorialBit { get; private set; }
 
-    public ClientTutorialFlag(ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
         TutorialBit = reader.ReadUInt32();
 
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public ValueTask HandlePacket(WowSession session)
     {
-        ClientTutorialFlag clientTutorialFlag = new(payload);
+        if (session is not GameSession gameSession)
+        {
+            session.Close();
+            return ValueTask.CompletedTask;
+        }
 
-        byte tutorialIndex = (byte)(clientTutorialFlag.TutorialBit >> 5);
+        byte tutorialIndex = (byte)(TutorialBit >> 5);
         if (tutorialIndex > 7)
         {
             session.Close();
-            return;
+            return  ValueTask.CompletedTask;
         }
 
-        uint tutorialFlag = 1u << (int)(clientTutorialFlag.TutorialBit & 0x1F);
-        session.TutorialBits[tutorialIndex] |= tutorialFlag;
+        uint tutorialFlag = 1u << (int)(TutorialBit & 0x1F);
+        gameSession.TutorialBits[tutorialIndex] |= tutorialFlag;
+        return ValueTask.CompletedTask;
     }
 }

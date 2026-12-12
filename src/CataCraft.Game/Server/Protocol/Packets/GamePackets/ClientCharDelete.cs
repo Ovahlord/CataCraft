@@ -1,6 +1,6 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Realm;
 using CataCraft.Database.Realm.Entities;
@@ -11,31 +11,34 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public struct ClientCharDelete
+public class ClientCharDelete : IClientPacket<ClientCharDelete>
 {
     public WowGuid Guid { get; set; } = new();
 
-    private ClientCharDelete(in ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
         Guid = reader.ReadUInt64();
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        ClientCharDelete charDelete = new(payload);
+        if (session is not GameSession gameSession)
+        {
+            session.Close();
+            return;
+        }
 
         await using RealmDbContext realmDb = new();
-        uint characterId = charDelete.Guid.Counter;
+        uint characterId = Guid.Counter;
 
         Character? character = await realmDb.Characters
             .FirstOrDefaultAsync(c => c.Id == characterId);
 
         if (character == null ||
-            character.RealmId != session.Realm.RealmId ||
-            character.GameAccountId != session.GameAccountId)
+            character.RealmId != gameSession.Realm.RealmId ||
+            character.GameAccountId != gameSession.GameAccountId)
         {
-            SendCharDeleteResponse(ResponseCodes.CharDeleteFailed, session);
+            SendCharDeleteResponse(ResponseCodes.CharDeleteFailed, gameSession);
             return;
         }
 
@@ -46,8 +49,8 @@ public struct ClientCharDelete
         byte listPosition = character.ListPositionIndex;
         List<Character> trailingCharacters = await realmDb.Characters
             .Where(c => c.ListPositionIndex > listPosition
-                         && c.RealmId == session.Realm.RealmId
-                         && c.GameAccountId == session.GameAccountId)
+                         && c.RealmId == gameSession.Realm.RealmId
+                         && c.GameAccountId == gameSession.GameAccountId)
             .ToListAsync();
 
         foreach (Character realmCharacter in trailingCharacters)
@@ -59,11 +62,11 @@ public struct ClientCharDelete
         {
             // Save all changes to the database
             await realmDb.SaveChangesAsync();
-            SendCharDeleteResponse(ResponseCodes.CharDeleteSuccess, session);
+            SendCharDeleteResponse(ResponseCodes.CharDeleteSuccess, gameSession);
         }
         catch (Exception)
         {
-            SendCharDeleteResponse(ResponseCodes.CharDeleteFailed, session);
+            SendCharDeleteResponse(ResponseCodes.CharDeleteFailed, gameSession);
         }
     }
 

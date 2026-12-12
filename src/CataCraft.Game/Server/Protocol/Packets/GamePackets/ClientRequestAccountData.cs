@@ -1,28 +1,25 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Login;
 using CataCraft.Database.Login.Entities;
 using CataCraft.Game.Enums;
-using CataCraft.Game.Server.Networking;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientRequestAccountData
+public class ClientRequestAccountData : IClientPacket<ClientRequestAccountData>
 {
     public AccountDataType DataType { get; private set; }
 
-    public ClientRequestAccountData(ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
         DataType = (AccountDataType)reader.ReadUInt32();
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        ClientRequestAccountData requestAccountData = new(payload);
-        if (!Enum.IsDefined(requestAccountData.DataType))
+        if (!Enum.IsDefined(DataType))
         {
             session.Close();
             return;
@@ -34,7 +31,7 @@ public ref struct ClientRequestAccountData
         {
             ServerUpdateAccountData serverUpdateAccountData = new()
             {
-                DataType =  requestAccountData.DataType,
+                DataType =  DataType,
                 Time = DateTimeOffset.UnixEpoch,
                 Data = []
             };
@@ -45,7 +42,7 @@ public ref struct ClientRequestAccountData
         {
             ServerUpdateAccountData serverUpdateAccountData = new()
             {
-                DataType =  requestAccountData.DataType,
+                DataType =  DataType,
                 Time = data.Time,
                 Data = data.Data
             };

@@ -1,44 +1,47 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Enums;
-using CataCraft.Game.Server.Networking;
 using CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
 namespace CataCraft.Game.Server.Protocol;
 
-using PacketHandler = Func<ReadOnlySequence<byte>, GameSession, ValueTask>;
-
 public static class GamePacketsDispatcher
 {
-    private static readonly FrozenDictionary<GameClientOpcodes, PacketHandler> s_packetHandlers =
-        new Dictionary<GameClientOpcodes, PacketHandler>()
+    private static readonly FrozenDictionary<GameClientOpcodes, Func<IClientPacket>> s_PacketPools = new Dictionary<GameClientOpcodes, Func<IClientPacket>>()
         {
-            { GameClientOpcodes.CMSG_AUTH_SESSION, ClientAuthSession.HandlePacket },
-            { GameClientOpcodes.CMSG_ENUM_CHARACTERS, ClientEnumCharacters.HandlePacket },
-            { GameClientOpcodes.CMSG_LOG_DISCONNECT, ClientLogDisconnect.HandlePacket },
-            { GameClientOpcodes.CMSG_CREATE_CHARACTER, ClientCreateCharacter.HandlePacket },
-            { GameClientOpcodes.CMSG_PLAYER_LOGIN, ClientPlayerLogin.HandlePacket },
-            { GameClientOpcodes.CMSG_CHAR_DELETE, ClientCharDelete.HandlePacket },
-            { GameClientOpcodes.CMSG_SET_ACTIVE_MOVER, ClientSetActiveMover.HandlePacket },
-            { GameClientOpcodes.CMSG_QUERY_PLAYER_NAME, ClientQueryPlayerName.HandlePacket },
-            { GameClientOpcodes.CMSG_READY_FOR_ACCOUNT_DATA_TIMES, ClientReadyForAccountDataTimes.HandlePacket },
-            { GameClientOpcodes.CMSG_PING, ClientPing.HandlePacket },
-            { GameClientOpcodes.CMSG_UPDATE_ACCOUNT_DATA, ClientUpdateAccountData.HandlePacket },
-            { GameClientOpcodes.CMSG_REQUEST_ACCOUNT_DATA, ClientRequestAccountData.HandlePacket },
-            { GameClientOpcodes.CMSG_LOGOUT_REQUEST, ClientLogoutRequest.HandlePacket },
-            { GameClientOpcodes.CMSG_TUTORIAL_FLAG, ClientTutorialFlag.HandlePacket },
-            { GameClientOpcodes.CMSG_TUTORIAL_CLEAR, ClientTutorialClear.HandlePacket },
-            { GameClientOpcodes.CMSG_TUTORIAL_RESET, ClientTutorialReset.HandlePacket },
-            { GameClientOpcodes.CMSG_SWAP_ITEM, ClientSwapItem.HandlePacket },
-            { GameClientOpcodes.CMSG_SWAP_INV_ITEM, ClientSwapInvItem.HandlePacket },
-            { GameClientOpcodes.CMSG_AUTOEQUIP_ITEM, ClientAutoEquipItem.HandlePacket }
+            { GameClientOpcodes.CMSG_AUTH_SESSION, IClientPacket<ClientAuthSession>.Rent },
+            { GameClientOpcodes.CMSG_ENUM_CHARACTERS, IClientPacket<ClientEnumCharacters>.Rent },
+            { GameClientOpcodes.CMSG_LOG_DISCONNECT, IClientPacket<ClientLogDisconnect>.Rent },
+            { GameClientOpcodes.CMSG_CREATE_CHARACTER, IClientPacket<ClientCreateCharacter>.Rent },
+            { GameClientOpcodes.CMSG_PLAYER_LOGIN, IClientPacket<ClientPlayerLogin>.Rent },
+            { GameClientOpcodes.CMSG_CHAR_DELETE, IClientPacket<ClientCharDelete>.Rent },
+            { GameClientOpcodes.CMSG_SET_ACTIVE_MOVER, IClientPacket<ClientSetActiveMover>.Rent },
+            { GameClientOpcodes.CMSG_QUERY_PLAYER_NAME, IClientPacket<ClientQueryPlayerName>.Rent },
+            { GameClientOpcodes.CMSG_READY_FOR_ACCOUNT_DATA_TIMES, IClientPacket<ClientReadyForAccountDataTimes>.Rent },
+            { GameClientOpcodes.CMSG_PING, IClientPacket<ClientPing>.Rent },
+            { GameClientOpcodes.CMSG_UPDATE_ACCOUNT_DATA, IClientPacket<ClientUpdateAccountData>.Rent },
+            { GameClientOpcodes.CMSG_REQUEST_ACCOUNT_DATA, IClientPacket<ClientRequestAccountData>.Rent },
+            { GameClientOpcodes.CMSG_LOGOUT_REQUEST, IClientPacket<ClientLogoutRequest>.Rent },
+            { GameClientOpcodes.CMSG_TUTORIAL_FLAG, IClientPacket<ClientTutorialFlag>.Rent },
+            { GameClientOpcodes.CMSG_TUTORIAL_CLEAR, IClientPacket<ClientTutorialClear>.Rent },
+            { GameClientOpcodes.CMSG_TUTORIAL_RESET, IClientPacket<ClientTutorialReset>.Rent },
+            { GameClientOpcodes.CMSG_SWAP_ITEM, IClientPacket<ClientSwapItem>.Rent },
+            { GameClientOpcodes.CMSG_SWAP_INV_ITEM, IClientPacket<ClientSwapInvItem>.Rent },
+            { GameClientOpcodes.CMSG_AUTOEQUIP_ITEM, IClientPacket<ClientAutoEquipItem>.Rent }
         }.ToFrozenDictionary();
 
-    public static bool TryGetPacketHandler(GameClientOpcodes opcode, [NotNullWhen(true)] out PacketHandler? handler)
+    public static bool TryGetPacketInstance(GameClientOpcodes opcode, [NotNullWhen(true)] out IClientPacket? packet)
     {
-        return s_packetHandlers.TryGetValue(opcode, out handler);
+        if (!s_PacketPools.TryGetValue(opcode, out Func<IClientPacket>? pool))
+        {
+            packet = null;
+            return false;
+        }
+
+        packet = pool();
+        return true;
     }
 }

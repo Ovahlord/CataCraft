@@ -17,7 +17,6 @@ public ref struct ServerControlUpdate : IServerPacket
     {
     }
 
-
     public void Write(ref ServerPacketWriter writer)
     {
         writer.WritePackGUID(Guid);

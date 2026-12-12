@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using CataCraft.Core.Configuration;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Core.Utils;
 using CataCraft.Game.Enums;
@@ -13,7 +14,7 @@ using CataCraft.Game.Server.Protocol.Packets.GruntPackets.SubStructures;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientAuthSession
+public class ClientAuthSession : IClientPacket<ClientAuthSession>
 {
     public uint BattlegroupID { get; private set; }
     public sbyte LoginServerType { get; private set; }
@@ -31,10 +32,8 @@ public ref struct ClientAuthSession
 
     private const int MaxSecureAddons = 35;
 
-    private ClientAuthSession(in ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
-
         LoginServerID = reader.ReadInt32();
         BattlegroupID = reader.ReadUInt32();
         LoginServerType = reader.ReadInt8();
@@ -119,31 +118,35 @@ public ref struct ClientAuthSession
         return addons;
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        ClientAuthSession clientAuthSession = new(payload);
-
-        // We don't allow auth session requests when the packet crypt has already been set up
-        if (session.PacketCryptInitialized)
+        if (session is not GameSession gameSession)
         {
             session.Close();
             return;
         }
 
-        uint localChallenge = clientAuthSession.LocalChallenge;
-        byte[] digest = clientAuthSession.Digest;
-        SecureAddonInfo[] secureAddons = clientAuthSession.AddonInfo;
+        // We don't allow auth session requests when the packet crypt has already been set up
+        if (gameSession.PacketCryptInitialized)
+        {
+            session.Close();
+            return;
+        }
+
+        uint localChallenge = LocalChallenge;
+        byte[] digest = Digest;
+        SecureAddonInfo[] secureAddons = AddonInfo;
 
         // Load game account data from database and initialize internal fields
-        ResponseCodes loadResponse = await session.LoadGameAccountDataAsync(clientAuthSession.Account);
+        ResponseCodes loadResponse = await gameSession.LoadGameAccountDataAsync(Account);
         if (loadResponse != ResponseCodes.AuthOk)
         {
-            SendAuthResponseErrorAndCloseSession(loadResponse, session);
+            SendAuthResponseErrorAndCloseSession(loadResponse, gameSession);
             return;
         }
 
         // Initialize the packet crypt
-        session.InitializePacketCrypt(true);
+        gameSession.InitializePacketCrypt(true);
 
         // Check that Key and account name are the same on client and server
         uint t = 0;
@@ -153,19 +156,19 @@ public ref struct ClientAuthSession
         sha.TransformBlock(accountBytes, 0, accountBytes.Length, null, 0);
         sha.TransformBlock(BitConverter.GetBytes(t), 0, 4, null, 0);
         sha.TransformBlock(BitConverter.GetBytes(localChallenge), 0, 4, null, 0);
-        sha.TransformBlock(session.AuthSeed, 0, session.AuthSeed.Length, null, 0);
-        sha.TransformFinalBlock(session.SessionKey, 0, session.SessionKey.Length);
+        sha.TransformBlock(gameSession.AuthSeed, 0, gameSession.AuthSeed.Length, null, 0);
+        sha.TransformFinalBlock(gameSession.SessionKey, 0, gameSession.SessionKey.Length);
 
         byte[]? hash = sha.Hash;
         if (hash == null)
         {
-            SendAuthResponseErrorAndCloseSession(ResponseCodes.AuthReject, session);
+            SendAuthResponseErrorAndCloseSession(ResponseCodes.AuthReject, gameSession);
             return;
         }
 
         if (!hash.SequenceEqual(digest))
         {
-            SendAuthResponseErrorAndCloseSession(ResponseCodes.AuthFailed, session);
+            SendAuthResponseErrorAndCloseSession(ResponseCodes.AuthFailed, gameSession);
             return;
         }
 
@@ -173,21 +176,21 @@ public ref struct ClientAuthSession
         {
             SuccessInfo = new()
             {
-                AccountExpansionLevel = session.AccountExpansionLevel,
-                ActiveExpansionLevel = session.ActiveExpansionLevel
+                AccountExpansionLevel = gameSession.AccountExpansionLevel,
+                ActiveExpansionLevel = gameSession.ActiveExpansionLevel
             }
         };
 
         session.EnqueuePacket(ref response);
 
         // After successful authentication we will also send addon info to the client
-        SendAddonInfo(secureAddons.Length, session);
+        SendAddonInfo(secureAddons.Length, gameSession);
 
         // Send the current client cache version. Default set to 0, increments to make the client re-request data
-        SendClientCacheVersion(session);
+        SendClientCacheVersion(gameSession);
 
         // Send the tutorial flags for the account
-        SendTutorialFlags(session);
+        SendTutorialFlags(gameSession);
     }
 
     private static void SendAuthResponseErrorAndCloseSession(ResponseCodes error, GameSession session)
@@ -199,7 +202,7 @@ public ref struct ClientAuthSession
     private static void SendAddonInfo(int secureAddonCount, GameSession session)
     {
         ServerAddonInfo addonInfo = new();
-        for (int i = 0; i < secureAddonCount; i++)
+        for (int i = 0; i < secureAddonCount; ++i)
         {
             addonInfo.Addons.Add(new AddonInfo()
             {

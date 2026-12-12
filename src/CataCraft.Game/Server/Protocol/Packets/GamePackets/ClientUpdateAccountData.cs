@@ -1,6 +1,7 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
 using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Core.Utils;
 using CataCraft.Database.Login;
@@ -13,16 +14,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public struct ClientUpdateAccountData
+public class ClientUpdateAccountData : IClientPacket<ClientUpdateAccountData>
 {
     public AccountDataType DataType { get; private set; }
     public DateTimeOffset Time { get; private set; }
     public int Size { get; private set; }
-    public byte[] Data { get; private set; }
+    public byte[] Data { get; private set; } = [];
 
-    public ClientUpdateAccountData(ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new ClientPacketReader(payload);
         DataType = (AccountDataType)reader.ReadInt32();
         Time = DateTimeOffset.FromUnixTimeSeconds(reader.ReadUInt32());
         Size = reader.ReadInt32();
@@ -37,16 +37,21 @@ public struct ClientUpdateAccountData
         ZLib.InflateData(reader.ReadBytes((int)reader.UnreadBytes), Data);
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        ClientUpdateAccountData updateAccountData = new(payload);
-        if (!Enum.IsDefined(updateAccountData.DataType))
+        if (session is not GameSession gameSession)
         {
             session.Close();
             return;
         }
 
-        switch (updateAccountData.DataType)
+        if (!Enum.IsDefined(DataType))
+        {
+            session.Close();
+            return;
+        }
+
+        switch (DataType)
         {
             // Per character data is indexed by character
             case AccountDataType.PerCharacterConfigCache:
@@ -55,28 +60,28 @@ public struct ClientUpdateAccountData
             case AccountDataType.PerCharacterLayoutCache:
             case AccountDataType.PerCharacterChatCache:
                 {
-                    if (session.Player == null)
+                    if (gameSession.Player == null)
                         return;
 
                     await using RealmDbContext realmDb = new();
                     CharacterData? characterData = await realmDb.CharacterDataEntries
-                        .FirstOrDefaultAsync(cd => cd.CharacterId == session.Player.Guid.Counter &&
-                                                   cd.Id == (int)updateAccountData.DataType);
+                        .FirstOrDefaultAsync(cd => cd.CharacterId == gameSession.Player.Guid.Counter &&
+                                                   cd.Id == (int)DataType);
 
                     if (characterData == null)
                     {
                         realmDb.CharacterDataEntries.Add(new CharacterData()
                         {
-                            CharacterId = (int)session.Player.Guid.Counter,
-                            Id = (int)updateAccountData.DataType,
-                            Data = updateAccountData.Data,
-                            Time = updateAccountData.Time
+                            CharacterId = (int)gameSession.Player.Guid.Counter,
+                            Id = (int)DataType,
+                            Data = Data,
+                            Time = Time
                         });
                     }
                     else
                     {
-                        characterData.Data = updateAccountData.Data ?? [];
-                        characterData.Time = updateAccountData.Time;
+                        characterData.Data = Data;
+                        characterData.Time = Time;
                     }
 
                     await realmDb.SaveChangesAsync();
@@ -87,22 +92,22 @@ public struct ClientUpdateAccountData
                     // Global account data is account wide
                     await using LoginDbContext loginDb = new();
                     GameAccountData? accountData = await loginDb.GameAccountDataEntries
-                        .FirstOrDefaultAsync(ga => ga.GameAccountId == session.GameAccountId && ga.Id == (int)updateAccountData.DataType);
+                        .FirstOrDefaultAsync(ga => ga.GameAccountId == session.GameAccountId && ga.Id == (int)DataType);
 
                     if (accountData == null)
                     {
                         loginDb.GameAccountDataEntries.Add(new GameAccountData()
                         {
                             GameAccountId = session.GameAccountId,
-                            Id = (int)updateAccountData.DataType,
-                            Data = updateAccountData.Data,
-                            Time = updateAccountData.Time
+                            Id = (int)DataType,
+                            Data = Data,
+                            Time = Time
                         });
                     }
                     else
                     {
-                        accountData.Data = updateAccountData.Data ?? [];
-                        accountData.Time = updateAccountData.Time;
+                        accountData.Data = Data;
+                        accountData.Time = Time;
                     }
 
                     await loginDb.SaveChangesAsync();
@@ -113,7 +118,7 @@ public struct ClientUpdateAccountData
 
         ServerUpdateAccountDataComplete updateAccountDataComplete = new()
         {
-            DataType = updateAccountData.DataType,
+            DataType = DataType,
             Result = 0
         };
 

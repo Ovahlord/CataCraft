@@ -1,13 +1,13 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Enums;
 using CataCraft.Game.Server.Networking;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientSwapItem
+public class ClientSwapItem : IClientPacket<ClientSwapItem>
 {
     // Source
     public byte SlotA { get; set; }
@@ -17,10 +17,8 @@ public ref struct ClientSwapItem
     public byte SlotB { get; set; }
     public byte ContainerSlotB { get; set; }
 
-    public ClientSwapItem(in ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
-
         ContainerSlotB = reader.ReadUInt8();
         SlotB = reader.ReadUInt8();
 
@@ -29,14 +27,18 @@ public ref struct ClientSwapItem
 
     }
 
-    public static ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public ValueTask HandlePacket(WowSession session)
     {
-        ClientSwapItem swapItem = new(payload);
+        if (session is not GameSession gameSession)
+        {
+            session.Close();
+            return ValueTask.CompletedTask;
+        }
 
-        if (session.Player == null)
+        if (gameSession.Player == null)
             return ValueTask.CompletedTask;
 
-        session.Player.Inventory.SwapItem((InventorySlot)swapItem.ContainerSlotA, swapItem.SlotA, (InventorySlot)swapItem.ContainerSlotB, swapItem.SlotB);
+        gameSession.Player.Inventory.SwapItem((InventorySlot)ContainerSlotA, SlotA, (InventorySlot)ContainerSlotB, SlotB);
 
         return ValueTask.CompletedTask;
     }

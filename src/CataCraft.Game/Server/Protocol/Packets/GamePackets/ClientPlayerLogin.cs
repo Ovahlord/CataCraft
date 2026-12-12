@@ -1,6 +1,6 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Realm;
 using CataCraft.Database.Realm.Entities;
@@ -14,14 +14,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientPlayerLogin
+public class ClientPlayerLogin : IClientPacket<ClientPlayerLogin>
 {
     public WowGuid PlayerGUID { get; private set; } = new();
 
-    private ClientPlayerLogin(in ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
-
         WowGuid playerGUID = new();
         playerGUID[2] = reader.ReadBit();
         playerGUID[3] = reader.ReadBit();
@@ -44,12 +42,16 @@ public ref struct ClientPlayerLogin
         PlayerGUID = playerGUID;
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        ClientPlayerLogin playerLogin = new (payload);
-        WowGuid playerGuid = playerLogin.PlayerGUID;
+        if (session is not GameSession gameSession)
+        {
+            session.Close();
+            return;
+        }
+        WowGuid playerGuid = PlayerGUID;
 
-        Console.WriteLine($"Player {playerLogin.PlayerGUID} logging in.");
+        Console.WriteLine($"Player {PlayerGUID} logging in.");
 
         await using RealmDbContext realmDb = new();
         Character? characterDbData = await realmDb.Characters
@@ -57,8 +59,8 @@ public ref struct ClientPlayerLogin
             .Include(c => c.CharacterData)
             .Include(c => c.Inventory).ThenInclude(i => i.Item)
             .Where(c => c.Id == playerGuid.Counter
-                        && c.RealmId == session.Realm.RealmId
-                        && c.GameAccountId == session.GameAccountId)
+                        && c.RealmId == gameSession.Realm.RealmId
+                        && c.GameAccountId == gameSession.GameAccountId)
             .AsNoTracking()
             .FirstOrDefaultAsync();
 
@@ -68,7 +70,7 @@ public ref struct ClientPlayerLogin
             return;
         }
 
-        MapInstance? instance = await session.Realm.World.GetInstanceForMapIdAsync(characterDbData.Stats.MapId);
+        MapInstance? instance = await gameSession.Realm.World.GetInstanceForMapIdAsync(characterDbData.Stats.MapId);
         if (instance == null)
         {
             session.Close();
@@ -93,24 +95,24 @@ public ref struct ClientPlayerLogin
             return;
         }
 
-        player.Session = session;
-        session.Player = player;
-        session.Player.MapInstance = instance;
+        player.Session = gameSession;
+        gameSession.Player = player;
+        gameSession.Player.MapInstance = instance;
 
         // Player has been successfully added to the map instance. Verify world login
-        SendLoginVerifyWorld(session, player);
+        SendLoginVerifyWorld(gameSession, player);
 
         // Send the per-character data times
-        SendCharacterDataTimes(session,  characterDbData);
+        SendCharacterDataTimes(gameSession,  characterDbData);
 
         // Send the tutorial flags
-        SendTutorialFlags(session);
+        SendTutorialFlags(gameSession);
 
         // Set the game time speed
-        SendSetTimeSpeed(session);
+        SendSetTimeSpeed(gameSession);
 
         // Send the feature status
-        SendFeatureSystemStatus(session);
+        SendFeatureSystemStatus(gameSession);
     }
 
     private static void SendLoginVerifyWorld(GameSession session, Player player)

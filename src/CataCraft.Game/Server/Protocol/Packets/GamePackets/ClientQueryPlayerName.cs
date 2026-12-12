@@ -1,30 +1,26 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Entities.Object;
 using CataCraft.Game.Enums;
-using CataCraft.Game.Server.Networking;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientQueryPlayerName
+public class ClientQueryPlayerName : IClientPacket<ClientQueryPlayerName>
 {
     public WowGuid Player { get; private set; }
 
-    public ClientQueryPlayerName(ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
         Player = reader.ReadUInt64();
     }
 
-    public static ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public ValueTask HandlePacket(WowSession session)
     {
-        ClientQueryPlayerName queryPlayerName = new(payload);
-
         ServerQueryPlayerNameResponse playerNameResponse = new()
         {
-            Player = queryPlayerName.Player,
+            Player = Player,
             Result = 0,
             Data = new()
             {

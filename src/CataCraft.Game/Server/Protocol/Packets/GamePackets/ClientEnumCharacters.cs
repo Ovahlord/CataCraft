@@ -1,6 +1,7 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Realm;
 using CataCraft.Database.Realm.Entities;
 using CataCraft.DBC;
@@ -13,17 +14,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientEnumCharacters
+public class ClientEnumCharacters : IClientPacket<ClientEnumCharacters>
 {
-    private ClientEnumCharacters(in ReadOnlySequence<byte> _)
+    public void Read(ref ClientPacketReader _)
     {
         // No payload is being parsed
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
+        if (session is not GameSession gameSession)
+        {
+            session.Close();
+            return;
+        }
+
         await using RealmDbContext realmDb = new();
-        GameSession gameSession = session;
         List<Character> realmCharacters = await realmDb.Characters
             .Include(rc => rc.Stats)
             .Include(rc => rc.Inventory).ThenInclude(i => i.Item)

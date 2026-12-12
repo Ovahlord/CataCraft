@@ -1,6 +1,6 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Game;
 using CataCraft.Database.Game.Entities;
@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public struct ClientCreateCharacter
+public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
 {
     public string Name { get; private set; } = string.Empty;
     public byte RaceID { get; private set; }
@@ -30,9 +30,8 @@ public struct ClientCreateCharacter
     private const int MaxCharactersPerRealm   = 10;
     private const int MaxCharactersPerAccount = 50;
 
-    private ClientCreateCharacter(in ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
         Name = reader.ReadCString();
         RaceID = reader.ReadUInt8();
         ClassID = reader.ReadUInt8();
@@ -45,53 +44,57 @@ public struct ClientCreateCharacter
         OutfitID = reader.ReadUInt8();
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        ClientCreateCharacter createCharacter = new(payload);
+        if (session is not GameSession gameSession)
+        {
+            session.Close();
+            return;
+        }
 
         // Check for a valid race and class selection
-        if (!DBCManager.SChrRacesStore.ContainsKey(createCharacter.RaceID) ||
-            !DBCManager.SChrClassesStore.ContainsKey(createCharacter.ClassID))
+        if (!DBCManager.SChrRacesStore.ContainsKey(RaceID) ||
+            !DBCManager.SChrClassesStore.ContainsKey(ClassID))
         {
-            SendCharCreateResponse(ResponseCodes.CharCreateError, session);
+            SendCharCreateResponse(ResponseCodes.CharCreateError, gameSession);
             return;
         }
 
         // Determine the starting location
         CharacterStartPosition? startPosition = GameDbCache.CharacterStartPositions
-            .FirstOrDefault(p => p.ClassId == createCharacter.ClassID && p.RaceId == createCharacter.RaceID);
+            .FirstOrDefault(p => p.ClassId == ClassID && p.RaceId == RaceID);
 
         if (startPosition == null)
         {
-            SendCharCreateResponse(ResponseCodes.CharCreateError, session);
+            SendCharCreateResponse(ResponseCodes.CharCreateError, gameSession);
             return;
         }
 
         await using RealmDbContext realmDb = new();
         List<Character> realmCharacters = await realmDb.Characters
-            .Where(rc => rc.RealmId == session.Realm.RealmId && rc.GameAccountId == session.GameAccountId)
+            .Where(rc => rc.RealmId == gameSession.Realm.RealmId && rc.GameAccountId == session.GameAccountId)
             .ToListAsync();
 
         // Disable character creation in locked realms for accounts who don't have an account yet
-        if (realmCharacters.Count == 0 && session.Realm.LockedForNewPlayers)
+        if (realmCharacters.Count == 0 && gameSession.Realm.LockedForNewPlayers)
         {
-            SendCharCreateResponse(ResponseCodes.CharCreateOnlyExisting, session);
+            SendCharCreateResponse(ResponseCodes.CharCreateOnlyExisting, gameSession);
             return;
         }
 
         // Enforce the character limit
         if (realmCharacters.Count >= MaxCharactersPerRealm)
         {
-            SendCharCreateResponse(ResponseCodes.CharCreateServerLimit, session);
+            SendCharCreateResponse(ResponseCodes.CharCreateServerLimit, gameSession);
             return;
         }
 
         // Normalize the account name
-        createCharacter.Name = char.ToUpperInvariant(createCharacter.Name[0]) + createCharacter.Name.Substring(1);
+        Name = char.ToUpperInvariant(Name[0]) + Name.Substring(1);
 
-        if (await realmDb.Characters.AnyAsync(c => c.Name.Equals(createCharacter.Name)))
+        if (await realmDb.Characters.AnyAsync(c => c.Name.Equals(Name)))
         {
-            SendCharCreateResponse(ResponseCodes.CharCreateNameInUse, session);
+            SendCharCreateResponse(ResponseCodes.CharCreateNameInUse, gameSession);
             return;
         }
 
@@ -115,25 +118,25 @@ public struct ClientCreateCharacter
 
         Character character = new()
         {
-            RealmId =  session.Realm.RealmId,
+            RealmId =  gameSession.Realm.RealmId,
             GameAccountId = session.GameAccountId,
             ListPositionIndex = listPosition,
-            Name = createCharacter.Name,
-            RaceId = createCharacter.RaceID,
-            ClassId = createCharacter.ClassID,
-            SexId = createCharacter.SexID,
-            HairStyleId = createCharacter.HairStyleID,
-            HairColorId = createCharacter.HairColorID,
-            FacialHairStyleId = createCharacter.FacialHairStyleID,
-            FaceId = createCharacter.FaceID,
+            Name = Name,
+            RaceId = RaceID,
+            ClassId = ClassID,
+            SexId = SexID,
+            HairStyleId = HairStyleID,
+            HairColorId = HairColorID,
+            FacialHairStyleId = FacialHairStyleID,
+            FaceId = FaceID,
             Stats = characterStats,
         };
 
         // Create the starting outfit
         CharStartOutfitEntry? startOutfitEntry = DBCManager.SCharStartOutfitStore.Values
-            .FirstOrDefault(o => o.ClassID == createCharacter.ClassID &&
-                                 o.RaceID == createCharacter.RaceID &&
-                                 o.SexID == createCharacter.SexID);
+            .FirstOrDefault(o => o.ClassID == ClassID &&
+                                 o.RaceID == RaceID &&
+                                 o.SexID == SexID);
 
         if (startOutfitEntry != null)
             CreateStartingInventory(character, startOutfitEntry);
@@ -144,13 +147,13 @@ public struct ClientCreateCharacter
         {
             int affectedRows = await realmDb.SaveChangesAsync();
             if (affectedRows == 0)
-                SendCharCreateResponse(ResponseCodes.CharCreateFailed, session);
+                SendCharCreateResponse(ResponseCodes.CharCreateFailed, gameSession);
             else
-                SendCharCreateResponse(ResponseCodes.CharCreateSuccess, session);
+                SendCharCreateResponse(ResponseCodes.CharCreateSuccess, gameSession);
         }
         catch (Exception)
         {
-            SendCharCreateResponse(ResponseCodes.CharCreateFailed, session);
+            SendCharCreateResponse(ResponseCodes.CharCreateFailed, gameSession);
         }
     }
 

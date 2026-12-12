@@ -136,13 +136,17 @@ public class GameSession : WowSession
             return;
         }
 
-        if (GamePacketsDispatcher.TryGetPacketHandler((GameClientOpcodes)opcode, out var handler))
+        if (GamePacketsDispatcher.TryGetPacketInstance((GameClientOpcodes)opcode, out IClientPacket? packet))
         {
-            handler.Invoke(payloadBuffer, this);
-            return;
-        }
+            ClientPacketReader reader = new(payloadBuffer);
+            packet.Read(ref reader);
+            EnqueueClientPacket(packet);
 
-        Console.WriteLine($"No packet handler found for Game opcode: {(GameClientOpcodes)opcode}");
+            if (reader.UnreadBytes > 0)
+                Console.WriteLine($"Packet for Opcode {(GameClientOpcodes)opcode} has not been fully read. Remaining bytes: {reader.UnreadBytes}");
+        }
+        else
+            Console.WriteLine($"No packet handler found for Game opcode: {(GameClientOpcodes)opcode}");
     }
 
     protected override void WriteHeader(IBufferWriter<byte> writer, int opcode, int payloadSize)

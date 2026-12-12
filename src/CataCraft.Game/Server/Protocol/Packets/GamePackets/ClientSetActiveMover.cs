@@ -1,21 +1,18 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Entities.Object;
 using CataCraft.Game.Extensions;
-using CataCraft.Game.Server.Networking;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GamePackets;
 
-public ref struct ClientSetActiveMover
+public class ClientSetActiveMover : IClientPacket<ClientSetActiveMover>
 {
     public WowGuid MoverGUID { get; private set; }
 
-    public ClientSetActiveMover(ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
-
         WowGuid moverGuid = MoverGUID;
         moverGuid[7] = reader.ReadBit();
         moverGuid[2] = reader.ReadBit();
@@ -38,9 +35,8 @@ public ref struct ClientSetActiveMover
         MoverGUID = moverGuid;
     }
 
-    public static ValueTask HandlePacket(ReadOnlySequence<byte> payload, GameSession session)
+    public ValueTask HandlePacket(WowSession session)
     {
-        ClientSetActiveMover setActiveMover = new(payload);
         return ValueTask.CompletedTask;
     }
 }
