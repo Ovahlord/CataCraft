@@ -1,7 +1,7 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
 using CataCraft.Core.Cryptography;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Login;
 using CataCraft.Database.Login.Entities;
@@ -12,19 +12,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GruntPackets;
 
-public ref struct ClientAuthLogonProof
+public class ClientAuthLogonProof : IClientPacket<ClientAuthLogonProof>
 {
     public const int PayloadSize = 74; // Telemetry Keys are never used so if we should get some, we assume malformed packets or hacking attempts
 
-    public byte[] A { get; private set; }
-    public byte[] ClientM { get; private set; }
-    public byte[] CrcHash { get; private set; }
+    public byte[] A { get; private set; } = [];
+    public byte[] ClientM { get; private set; } = [];
+    public byte[] CrcHash { get; private set; }  = [];
     public TelemetryKey[] TelemetryKeys { get; private set; } = [];
     public SecurityFlags SecurityFlag { get; private set; }
 
-    private ClientAuthLogonProof(in ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
         A = reader.ReadBytes(32);
         ClientM = reader.ReadBytes(20);
         CrcHash = reader.ReadBytes(20);
@@ -43,34 +42,38 @@ public ref struct ClientAuthLogonProof
                 };
             }
         }
+        else
+            TelemetryKeys = [];
 
         SecurityFlag = (SecurityFlags)reader.ReadUInt8();
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GruntSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        // Only accept logon proof packets when we have entered the proof stage
-        if (session.GruntAuthenticationState != GruntAuthenticationState.LogonProof)
+        if (session is not GruntSession gruntSession)
         {
             session.Close();
             return;
         }
 
-        // Make sure that the account exists
-        if (session.GameAccountId == 0)
+        // Only accept logon proof packets when we have entered the proof stage
+        if (gruntSession.GruntAuthenticationState != GruntAuthenticationState.LogonProof)
         {
-            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailNoGameAccount, session);
+            gruntSession.Close();
             return;
         }
 
-        ClientAuthLogonProof clientAuthLogonProof = new(payload);
-        byte[] a = clientAuthLogonProof.A;
-        byte[] clientM = clientAuthLogonProof.ClientM;
+        // Make sure that the account exists
+        if (gruntSession.GameAccountId == 0)
+        {
+            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailNoGameAccount, gruntSession);
+            return;
+        }
 
         // Vaidate the challenge response
-        if (session.SRP6 == null || !session.SRP6.VerifyChallengeResponse(clientAuthLogonProof.A, clientAuthLogonProof.ClientM, out byte[]? sessionKey))
+        if (gruntSession.SRP6 == null || !gruntSession.SRP6.VerifyChallengeResponse(A, ClientM, out byte[]? sessionKey))
         {
-            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailNoGameAccount, session);
+            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailNoGameAccount, gruntSession);
             return;
         }
 
@@ -83,36 +86,36 @@ public ref struct ClientAuthLogonProof
 
         if (gameAccount == null)
         {
-            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailNoGameAccount, session);
+            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailNoGameAccount, gruntSession);
             return;
         }
 
         // Check for a permanent ban
         if (gameAccount.Ban != null)
         {
-            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailBanned, session);
+            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailBanned, gruntSession);
             return;
         }
 
         // Check for temporary suspensions
         if (gameAccount.Suspension != null && gameAccount.Suspension.SuspensionExpirationTime > DateTime.UtcNow)
         {
-            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailSuspended, session);
+            SendAuthLogonProofErrorAndCloseSession(AuthResult.WowFailSuspended, gruntSession);
             return;
         }
 
         // Store the new generated session key and current locate
-        AddOrUpdateSessionData(session, gameAccount, sessionKey);
+        AddOrUpdateSessionData(gruntSession, gameAccount, sessionKey);
         await loginDb.SaveChangesAsync();
 
         ServerAuthLogonProof authLogonProof = new()
         {
             Error = AuthResult.WowSuccess,
-            M2 = SRP6.GetSessionVerifier(a, clientM, sessionKey)
+            M2 = SRP6.GetSessionVerifier(A, ClientM, sessionKey)
         };
 
-        session.GruntAuthenticationState = GruntAuthenticationState.Authenticated;
-        session.EnqueuePacket(ref authLogonProof);
+        gruntSession.GruntAuthenticationState = GruntAuthenticationState.Authenticated;
+        gruntSession.EnqueuePacket(ref authLogonProof);
     }
 
     private static void SendAuthLogonProofErrorAndCloseSession(AuthResult error, GruntSession session)

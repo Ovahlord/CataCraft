@@ -1,8 +1,8 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
 using System.Net;
 using CataCraft.Core.Cryptography;
+using CataCraft.Core.Server.Networking;
 using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Game.Enums;
 using CataCraft.Game.Server.Networking;
@@ -10,7 +10,7 @@ using CataCraft.Game.Server.Protocol.Packets.GruntPackets.SubStructures;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GruntPackets;
 
-public ref struct ClientAuthLogonChallenge
+public class ClientAuthLogonChallenge : IClientPacket<ClientAuthLogonChallenge>
 {
     public const int HeaderSize = sizeof(byte) + sizeof(byte) + sizeof(short); // Opcode, ProtocolVersion, Size
     public const byte GruntProtocolVersion = 8;
@@ -21,18 +21,17 @@ public ref struct ClientAuthLogonChallenge
     private const string AcceptedOsName = "\0Win";
     private const int MaxAccountNameLength = 16;
 
-    public string GameName { get; private set; }
+    public string GameName { get; private set; } = string.Empty;
     public ClientVersion Version { get; private set; }
-    public string Platform { get; private set; }
-    public string OS { get; private set; }
-    public string Locale { get; private set; }
+    public string Platform { get; private set; } = string.Empty;
+    public string OS { get; private set; } = string.Empty;
+    public string Locale { get; private set; } = string.Empty;
     public uint TimeZoneBias { get; private set; }
-    public IPAddress IP { get; private set; }
+    public IPAddress? IP { get; private set; }
     public string Login { get; private set; } = string.Empty;
 
-    private ClientAuthLogonChallenge(in ReadOnlySequence<byte> payload)
+    public void Read(ref ClientPacketReader reader)
     {
-        ClientPacketReader reader = new(payload);
         GameName = reader.ReadFourCCString();
         Version = new(reader.ReadUInt8(), reader.ReadUInt8(), reader.ReadUInt8(), reader.ReadUInt16());
         Platform = reader.ReadFourCCString();
@@ -43,87 +42,90 @@ public ref struct ClientAuthLogonChallenge
         Login = reader.ReadString(reader.ReadUInt8());
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> payload, GruntSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        // Only accept logon challenge packets when we are in the according authentication step
-        if (session.GruntAuthenticationState != GruntAuthenticationState.LogonChallenge)
+        if (session is not GruntSession gruntSession)
         {
             session.Close();
             return;
         }
 
-        ClientAuthLogonChallenge clientAuthLogonChallenge = new(in payload);
+        // Only accept logon challenge packets when we are in the according authentication step
+        if (gruntSession.GruntAuthenticationState != GruntAuthenticationState.LogonChallenge)
+        {
+            gruntSession.Close();
+            return;
+        }
 
         // Validate protocol, client version and platform
-        if (!ValidateGameVersion(clientAuthLogonChallenge))
+        if (!ValidateGameVersion())
         {
-            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailVersionInvalid, session);
+            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailVersionInvalid, gruntSession);
             return;
         }
 
         // Validate account name length
-        if (clientAuthLogonChallenge.Login.Length > MaxAccountNameLength)
+        if (Login.Length > MaxAccountNameLength)
         {
-            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailUnknownAccount, session);
+            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailUnknownAccount, gruntSession);
             return;
         }
 
         // Validate locale
-        if (string.IsNullOrWhiteSpace(clientAuthLogonChallenge.Locale) ||
-            !Enum.TryParse(clientAuthLogonChallenge.Locale, true, out ClientLocale locale))
+        if (string.IsNullOrWhiteSpace(Locale) ||
+            !Enum.TryParse(Locale, true, out ClientLocale locale))
         {
-            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailVersionInvalid, session);
+            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailVersionInvalid, gruntSession);
             return;
         }
 
-        session.AccountName = clientAuthLogonChallenge.Login;
-        session.Locale = locale;
+        gruntSession.AccountName = Login;
+        gruntSession.Locale = locale;
 
         // Load account data from db and initialize the key exchange data
-        if (!await session.LoadGameAccountDataAsync())
+        if (!await gruntSession.LoadGameAccountDataAsync())
         {
-            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailUnknownAccount, session);
+            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailUnknownAccount, gruntSession);
             return;
         }
 
-        if (session.SRP6 == null)
+        if (gruntSession.SRP6 == null)
         {
-            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailNoGameAccount, session);
+            SendAuthLogonChallengeErrorAndCloseSession(AuthResult.WowFailNoGameAccount, gruntSession);
             return;
         }
 
         ServerAuthLogonChallenge authLogonChallenge = new()
         {
             Error = AuthResult.WowSuccess,
-            B = session.SRP6.B,
+            B = gruntSession.SRP6.B,
             G = SRP6.g,
             N = SRP6.N,
-            S = session.SRP6.s
+            S = gruntSession.SRP6.s
         };
 
-        session.GruntAuthenticationState = GruntAuthenticationState.LogonProof;
-        session.EnqueuePacket(ref authLogonChallenge);
+        gruntSession.GruntAuthenticationState = GruntAuthenticationState.LogonProof;
+        gruntSession.EnqueuePacket(ref authLogonChallenge);
     }
 
-    private static void SendAuthLogonChallengeErrorAndCloseSession(AuthResult result, GruntSession session)
+    private void SendAuthLogonChallengeErrorAndCloseSession(AuthResult result, GruntSession session)
     {
         ServerAuthLogonChallenge authLogonChallenge = new(result);
         session.EnqueuePacket(ref authLogonChallenge, true);
     }
 
-    private static bool ValidateGameVersion(in ClientAuthLogonChallenge clientAuthLogonChallenge)
+    private bool ValidateGameVersion()
     {
         // Validate the client build
-        if (!clientAuthLogonChallenge.Version.IsAcceptedClientBuild())
+        if (!Version.IsAcceptedClientBuild())
             return false;
 
         // Validate provided platform and locale settings
-        if (!clientAuthLogonChallenge.GameName.Equals(AcceptedGameName)
-            || !clientAuthLogonChallenge.Platform.Equals(AcceptedPlatformName)
-            || !clientAuthLogonChallenge.OS.Equals(AcceptedOsName))
+        if (!GameName.Equals(AcceptedGameName)
+            || !Platform.Equals(AcceptedPlatformName)
+            || !OS.Equals(AcceptedOsName))
             return false;
 
         return true;
     }
-
 }

@@ -1,6 +1,7 @@
 // This file is part of the CataCraft project, which is published under the MIT license.
 
-using System.Buffers;
+using CataCraft.Core.Server.Networking;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Realm;
 using CataCraft.Game.Enums;
 using CataCraft.Game.Realm;
@@ -9,22 +10,30 @@ using CataCraft.Game.Server.Protocol.Packets.GruntPackets.SubStructures;
 
 namespace CataCraft.Game.Server.Protocol.Packets.GruntPackets;
 
-public ref struct ClientRealmList
+public class ClientRealmList : IClientPacket<ClientRealmList>
 {
-    private ClientRealmList(in ReadOnlySequence<byte> _)
+    public const int PayloadSize = 4;
+
+    public void Read(ref ClientPacketReader reader)
     {
-        // No payload is being parsed
+        reader.ReadInt32(); // Padding
     }
 
-    public static async ValueTask HandlePacket(ReadOnlySequence<byte> _, GruntSession session)
+    public async ValueTask HandlePacket(WowSession session)
     {
-        if (session.GruntAuthenticationState != GruntAuthenticationState.Authenticated)
+        if (session is not GruntSession gruntSession)
         {
             session.Close();
             return;
         }
 
-        session.GruntAuthenticationState = GruntAuthenticationState.RequestingRealmList;
+        if (gruntSession.GruntAuthenticationState != GruntAuthenticationState.Authenticated)
+        {
+            session.Close();
+            return;
+        }
+
+        gruntSession.GruntAuthenticationState = GruntAuthenticationState.RequestingRealmList;
 
         await using RealmDbContext realmDb = new();
         var realmCharacters = realmDb.Characters
@@ -61,7 +70,6 @@ public ref struct ClientRealmList
         session.EnqueuePacket(ref realmList);
 
         // Reset state back to authenticated to allow new realm list requests
-        session.GruntAuthenticationState = GruntAuthenticationState.Authenticated;
+        gruntSession.GruntAuthenticationState = GruntAuthenticationState.Authenticated;
     }
-
 }

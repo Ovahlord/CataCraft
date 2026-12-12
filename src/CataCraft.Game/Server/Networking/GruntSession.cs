@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Net.Sockets;
 using CataCraft.Core.Cryptography;
 using CataCraft.Core.Server.Networking;
+using CataCraft.Core.Server.Protocol.Packets;
 using CataCraft.Database.Login;
 using CataCraft.Database.Login.Entities;
 using CataCraft.Game.Enums;
@@ -54,6 +55,10 @@ public sealed class GruntSession : WowSession
             case GruntAuthenticationState.LogonProof:
                 payloadLength = ClientAuthLogonProof.PayloadSize;
                 break;
+            case GruntAuthenticationState.Authenticated:
+            case GruntAuthenticationState.RequestingRealmList:
+                payloadLength = ClientRealmList.PayloadSize;
+                break;
             default:
                 break;
         }
@@ -65,13 +70,17 @@ public sealed class GruntSession : WowSession
 
     protected override void ReadPayload(ref ReadOnlySequence<byte> payloadBuffer, int opcode)
     {
-        if (GruntPacketDispatcher.TryGetPacketHandler((GruntOpcodes)opcode, out var handler))
+        if (GruntPacketDispatcher.TryGetPacketInstance((GruntOpcodes)opcode, out IClientPacket? packet))
         {
-            handler.Invoke(payloadBuffer, this);
-            return;
-        }
+            ClientPacketReader reader = new(payloadBuffer);
+            packet.Read(ref reader);
+            EnqueueClientPacket(packet);
 
-        Console.WriteLine($"No packet handler found for Grunt opcode: {(GruntOpcodes)opcode}");
+            if (reader.UnreadBytes > 0)
+                Console.WriteLine($"Packet for Opcode {(GruntOpcodes)opcode} has not been fully read. Remaining bytes: {reader.UnreadBytes}");
+        }
+        else
+            Console.WriteLine($"No packet handler found for Grunt opcode: {(GruntOpcodes)opcode}");
     }
 
     protected override void WriteHeader(IBufferWriter<byte> writer, int opcode, int payloadSize)

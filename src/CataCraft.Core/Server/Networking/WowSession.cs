@@ -28,7 +28,8 @@ public abstract class WowSession
     private static readonly ArrayPool<byte> s_bufferPool = ArrayPool<byte>.Shared;
     private readonly TcpClient _client;
     private readonly CancellationTokenSource _cancellationTokenSource = new();
-    private readonly Channel<ServerPacketData> _packetQueue = Channel.CreateUnbounded<ServerPacketData>();
+    private readonly Channel<ServerPacketData> _serverPacketQueue = Channel.CreateUnbounded<ServerPacketData>();
+    private readonly Channel<IClientPacket> _clientPacketQueue = Channel.CreateUnbounded<IClientPacket>();
     private bool _closeSessionAfterSendingPackets;
 
     // Protected properties
@@ -44,6 +45,7 @@ public abstract class WowSession
         _client = client;
         _ = ReadFromStreamAsync(_cancellationTokenSource.Token);
         _ = WriteToStreamAsync(_cancellationTokenSource.Token);
+        _ = HandleClientPacketsAsync(_cancellationTokenSource.Token);
     }
 
     private async Task ReadFromStreamAsync(CancellationToken cancellationToken = default)
@@ -61,29 +63,25 @@ public abstract class WowSession
 
                 try
                 {
-                    while (sequenceReader.TryReadExact(ClientPacketHeaderSize, out ReadOnlySequence<byte> headerBuffer))
+                    while (sequenceReader.Remaining >= ClientPacketHeaderSize)
                     {
-                        // Try to parse the header first. Attempt to extract the opcode and payload length from it
+                        // Parse the packet header first
+                        ReadOnlySequence<byte> headerBuffer = sequenceReader.UnreadSequence.Slice(0, ClientPacketHeaderSize);
                         if (!ReadHeader(ref headerBuffer, out int opcode, out int payloadLength))
                         {
                             Close();
                             return;
                         }
 
-                        // If the payload length is marked as -1, we expect the entire remaining buffer to be the payload.
-                        // This behavior applies for Grunt packets
-                        if (payloadLength == -1)
-                            payloadLength = (int)sequenceReader.Remaining;
+                        // Move ahead and try to parse the payload
+                        sequenceReader.Advance(ClientPacketHeaderSize);
+                        if (sequenceReader.Remaining < payloadLength)
+                            break;
 
-                        // Try to extract the payload buffer if enough data is available
-                        if (payloadLength >= 0)
-                        {
-                            if (!sequenceReader.TryReadExact(payloadLength, out ReadOnlySequence<byte> payloadBuffer))
-                                break;
-
-                            // Parse the payload and handle the packet
-                            ReadPayload(ref payloadBuffer, opcode);
-                        }
+                        // Parse the payload and handle the packet
+                        ReadOnlySequence<byte> payload = sequenceReader.UnreadSequence.Slice(0, payloadLength);
+                        ReadPayload(ref payload, opcode);
+                        sequenceReader.Advance(payloadLength);
 
                         // Packet has been successfully parsed. Mark the buffer chunk as processed
                         consumed = sequenceReader.Position;
@@ -122,9 +120,9 @@ public abstract class WowSession
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                await _packetQueue.Reader.WaitToReadAsync(cancellationToken);
+                await _serverPacketQueue.Reader.WaitToReadAsync(cancellationToken);
 
-                while (_packetQueue.Reader.TryRead(out ServerPacketData packetData))
+                while (_serverPacketQueue.Reader.TryRead(out ServerPacketData packetData))
                 {
                     try
                     {
@@ -160,6 +158,28 @@ public abstract class WowSession
         }
     }
 
+    private async Task HandleClientPacketsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                IClientPacket packet = await _clientPacketQueue.Reader.ReadAsync(cancellationToken);
+                try
+                {
+                    await packet.HandlePacket(this);
+                }
+                finally
+                {
+                    packet.Return();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     protected abstract bool ReadHeader(ref ReadOnlySequence<byte> headerBuffer, out int opcode, out int payloadLength);
 
     protected abstract void ReadPayload(ref ReadOnlySequence<byte> payloadBuffer, int opcode);
@@ -183,10 +203,15 @@ public abstract class WowSession
         ServerPacketWriter writer = new();
         packet.Write(ref writer);
 
-        _packetQueue.Writer.TryWrite(new ServerPacketData(writer.Buffer, writer.WrittenBytes, packet.Opcode));
+        _serverPacketQueue.Writer.TryWrite(new ServerPacketData(writer.Buffer, writer.WrittenBytes, packet.Opcode));
 
         // Mark the session to be closed after sending the next batch of packets
         if (closeAfterSend)
             _closeSessionAfterSendingPackets = closeAfterSend;
+    }
+
+    protected void EnqueueClientPacket(IClientPacket packet)
+    {
+        _clientPacketQueue.Writer.TryWrite(packet);
     }
 }
