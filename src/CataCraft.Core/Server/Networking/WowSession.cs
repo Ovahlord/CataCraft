@@ -202,7 +202,6 @@ public abstract class WowSession
     {
         ServerPacketWriter writer = new();
         packet.Write(ref writer);
-
         _serverPacketQueue.Writer.TryWrite(new ServerPacketData(writer.Buffer, writer.WrittenBytes, packet.Opcode));
 
         // Mark the session to be closed after sending the next batch of packets

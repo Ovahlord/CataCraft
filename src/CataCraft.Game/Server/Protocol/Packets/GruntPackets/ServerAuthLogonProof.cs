@@ -26,7 +26,6 @@ public ref struct ServerAuthLogonProof : IServerPacket
 
     public void Write(ref ServerPacketWriter writer)
     {
-
         writer.WriteUInt8((byte)Error);
         if (Error != AuthResult.WowSuccess)
         {

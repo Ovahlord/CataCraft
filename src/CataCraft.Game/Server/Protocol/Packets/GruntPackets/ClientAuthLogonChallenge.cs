@@ -33,7 +33,7 @@ public class ClientAuthLogonChallenge : IClientPacket<ClientAuthLogonChallenge>
     public void Read(ref ClientPacketReader reader)
     {
         GameName = reader.ReadFourCCString();
-        Version = new(reader.ReadUInt8(), reader.ReadUInt8(), reader.ReadUInt8(), reader.ReadUInt16());
+        Version = new ClientVersion(reader.ReadUInt8(), reader.ReadUInt8(), reader.ReadUInt8(), reader.ReadUInt16());
         Platform = reader.ReadFourCCString();
         OS = reader.ReadFourCCString();
         Locale = reader.ReadFourCCString();
