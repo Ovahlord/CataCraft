@@ -178,6 +178,10 @@ public abstract class WowSession
         catch (OperationCanceledException)
         {
         }
+        catch (Exception ex)
+        {
+            Close();
+        }
     }
 
     protected abstract bool ReadHeader(ref ReadOnlySequence<byte> headerBuffer, out int opcode, out int payloadLength);
