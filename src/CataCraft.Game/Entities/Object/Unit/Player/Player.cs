@@ -151,6 +151,7 @@ public sealed class Player : Unit
 
                 item.Owner = Guid;
                 item.Entry = inventoryItem.Item.ItemId;
+                item.StackCount = inventoryItem.Item.Stacks;
 
                 Inventory.EquipItem(item, (InventorySlot)inventoryItem.InventorySlot);
                 NewObjects.Add(item);

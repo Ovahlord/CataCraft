@@ -180,7 +180,9 @@ public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
 
         for (int i = 0; i < startOutfitEntry.ItemID.Length; ++i)
         {
-            if (startOutfitEntry.ItemID[i] <= 0 || !DBCManager.SItemStore.TryGetValue(startOutfitEntry.ItemID[i], out ItemEntry? itemEntry))
+            if (startOutfitEntry.ItemID[i] <= 0 ||
+                !DBCManager.SItemStore.TryGetValue(startOutfitEntry.ItemID[i], out ItemEntry? itemEntry) ||
+                !DBCManager.SItemSparseStore.TryGetValue(startOutfitEntry.ItemID[i], out ItemSparseEntry? itemSparseEntry))
                 continue;
 
             int itemSlot = -1;
@@ -266,7 +268,8 @@ public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
                 {
                     Id = 0,
                     ItemId = (int)itemEntry.ID,
-                    ItemDisplayId = itemEntry.DisplayInfoID
+                    ItemDisplayId = itemEntry.DisplayInfoID,
+                    Stacks = itemSparseEntry.Stackable
                 };
 
                 CharacterInventory inventoryItem = new()

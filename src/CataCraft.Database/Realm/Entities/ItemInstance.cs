@@ -10,4 +10,5 @@ public class ItemInstance
     public int Id { get; set; }
     public int ItemId { get; set; }
     public int ItemDisplayId { get; set; }
+    public int Stacks { get; set; }
 }
