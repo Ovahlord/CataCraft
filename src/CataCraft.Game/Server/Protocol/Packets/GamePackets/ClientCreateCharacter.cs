@@ -53,8 +53,7 @@ public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
         }
 
         // Check for a valid race and class selection
-        if (!DBCManager.SChrRacesStore.ContainsKey(RaceID) ||
-            !DBCManager.SChrClassesStore.ContainsKey(ClassID))
+        if (!DBCManager.SChrRacesStore.ContainsKey(RaceID) || !DBCManager.SChrClassesStore.ContainsKey(ClassID))
         {
             SendCharCreateResponse(ResponseCodes.CharCreateError, gameSession);
             return;
@@ -71,8 +70,15 @@ public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
         }
 
         await using RealmDbContext realmDb = new();
+        if (await realmDb.Characters.Where(rc => rc.GameAccountId == session.GameAccountId).CountAsync() >= MaxCharactersPerAccount)
+        {
+            SendCharCreateResponse(ResponseCodes.CharCreateAccountLimit, gameSession);
+            return;
+        }
+
         List<Character> realmCharacters = await realmDb.Characters
-            .Where(rc => rc.RealmId == gameSession.Realm.RealmId && rc.GameAccountId == session.GameAccountId)
+            .Where(rc => rc.RealmId == gameSession.Realm.RealmId &&
+                         rc.GameAccountId == session.GameAccountId)
             .ToListAsync();
 
         // Disable character creation in locked realms for accounts who don't have an account yet
@@ -90,8 +96,7 @@ public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
         }
 
         // Normalize the account name
-        Name = char.ToUpperInvariant(Name[0]) + Name.Substring(1);
-
+        Name = char.ToUpperInvariant(Name[0]) + Name.Substring(1).ToLowerInvariant();
         if (await realmDb.Characters.AnyAsync(c => c.Name.Equals(Name)))
         {
             SendCharCreateResponse(ResponseCodes.CharCreateNameInUse, gameSession);
@@ -133,13 +138,7 @@ public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
         };
 
         // Create the starting outfit
-        CharStartOutfitEntry? startOutfitEntry = DBCManager.SCharStartOutfitStore.Values
-            .FirstOrDefault(o => o.ClassID == ClassID &&
-                                 o.RaceID == RaceID &&
-                                 o.SexID == SexID);
-
-        if (startOutfitEntry != null)
-            CreateStartingInventory(character, startOutfitEntry);
+        CreateStartingInventory(character);
 
         realmDb.Characters.Add(character);
 
@@ -163,8 +162,16 @@ public class ClientCreateCharacter : IClientPacket<ClientCreateCharacter>
         session.EnqueuePacket(ref createChar);
     }
 
-    private static void CreateStartingInventory(Character characterDbEntry, CharStartOutfitEntry startOutfitEntry)
+    private void CreateStartingInventory(Character characterDbEntry)
     {
+        CharStartOutfitEntry? startOutfitEntry = DBCManager.SCharStartOutfitStore.Values
+            .FirstOrDefault(o => o.ClassID == ClassID &&
+                                 o.RaceID == RaceID &&
+                                 o.SexID == SexID);
+
+        if (startOutfitEntry == null)
+            return;
+
         int currentBackpackSlot = (int)InventorySlot.ItemStart;
         int currentRingSlot = (int)InventorySlot.Finger1;
         int currentBagSlot = (int)InventorySlot.Bag1;
